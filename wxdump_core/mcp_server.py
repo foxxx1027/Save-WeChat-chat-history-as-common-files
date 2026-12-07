@@ -116,7 +116,8 @@ def tool_export_chats(args: dict) -> dict:
     files = []
     for c in targets:
         messages = store.get_messages(c["wxid"])
-        files += export_chat(messages, c["name"], out_dir / c["wxid"], formats)
+        files += export_chat(messages, c["name"], out_dir / c["wxid"], formats,
+                             self_wxid=store.self_wxid(), peer_wxid=c["wxid"])
     return _result_text(f"已导出 {len(targets)} 个联系人，{len(files)} 个文件:\n"
                         + "\n".join(str(f) for f in files))
 

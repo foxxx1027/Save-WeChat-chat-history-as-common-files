@@ -59,7 +59,8 @@ def _start_capture() -> None:
         state.update(running=False, error=str(e))
 
 
-def _run_export(wxids: list[str] | str, formats: list[str], make_zip: bool) -> None:
+def _run_export(wxids: list[str] | str, formats: list[str], make_zip: bool,
+                with_voice: bool = False) -> None:
     state = _state["export"]
     state.update(running=True, error=None, done=False, files=[], current=0, progress="")
     try:
@@ -77,7 +78,17 @@ def _run_export(wxids: list[str] | str, formats: list[str], make_zip: bool) -> N
             state["current"] = i
             state["progress"] = f"导出 {c['name']}（{c['msg_count']} 条）"
             messages = store.get_messages(c["wxid"])
-            files += export_chat(messages, c["name"], EXPORT_ROOT / c["wxid"], formats)
+            voice_map = None
+            if with_voice:
+                from .db_access import ensure_plain
+                from .voice import collect_voices
+                ids = {m.server_id for m in messages if m.msg_type == 34 and m.server_id}
+                if ids:
+                    media = ensure_plain(store.account.db_dir / "message" / "media_0.db")
+                    voice_map = collect_voices(media, ids)
+            files += export_chat(messages, c["name"], EXPORT_ROOT / c["wxid"], formats,
+                                 voice_map=voice_map, self_wxid=store.self_wxid(),
+                                 peer_wxid=c["wxid"])
         if make_zip and len(files) > 1:
             state["progress"] = "打包 zip..."
             files = [pack_zip(files, EXPORT_ROOT / f"wxdump-{len(files)}files.zip")]
@@ -149,7 +160,8 @@ class Handler(BaseHTTPRequestHandler):
                 formats = [f for f in body.get("formats", ["txt"]) if f in FORMATS]
                 threading.Thread(
                     target=_run_export,
-                    args=(wxids, formats or ["txt"], bool(body.get("zip"))),
+                    args=(wxids, formats or ["txt"], bool(body.get("zip")),
+                          bool(body.get("with_voice"))),
                     daemon=True,
                 ).start()
                 return self._json({"ok": True})

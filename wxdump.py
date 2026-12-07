@@ -149,7 +149,18 @@ def cmd_export(args) -> int:
     for i, c in enumerate(targets, 1):
         print(f"  [{i}/{len(targets)}] {c['name']}（{c['msg_count']} 条）...", flush=True)
         messages = store.get_messages(c["wxid"], self_wxid=store.self_wxid())
-        files += export_chat(messages, c["name"], out_dir / c["wxid"], formats)
+        voice_map = None
+        if getattr(args, "with_voice", False):
+            from wxdump_core.db_access import ensure_plain
+            from wxdump_core.voice import collect_voices
+            ids = {m.server_id for m in messages if m.msg_type == 34 and m.server_id}
+            if ids:
+                media = ensure_plain(store.account.db_dir / "message" / "media_0.db")
+                voice_map = collect_voices(media, ids)
+                print(f"      语音: 定位 {len(voice_map)}/{len(ids)} 条", flush=True)
+        files += export_chat(messages, c["name"], out_dir / c["wxid"], formats,
+                             voice_map=voice_map, self_wxid=store.self_wxid(),
+                             peer_wxid=c["wxid"])
 
     if args.zip and len(files) > 1:
         zip_path = pack_zip(files, out_dir / f"wxdump-export-{len(files)}files.zip")
@@ -180,6 +191,8 @@ def main() -> int:
     p_exp.add_argument("--kind", choices=["friend", "chatroom", "official"], help="配合 --all")
     p_exp.add_argument("--formats", default="txt,md", help=f"格式（默认 txt,md；可选 {','.join(FORMATS)}）")
     p_exp.add_argument("--out", default="./wxdump-exports", help="输出目录")
+    p_exp.add_argument("--with-voice", action="store_true", dest="with_voice",
+                       help="导出语音消息为音频文件（voice/ 子目录；装 pilk 得 .wav，否则 .silk）")
     p_exp.add_argument("--zip", action="store_true", help="多文件时打包 zip")
 
     p_ui = sub.add_parser("ui", help="启动 Web 界面")

@@ -94,6 +94,37 @@ def t_export_formats():
     assert len(lines) == len(msgs)
 
 
+def t_voice():
+    need_keys()
+    from wxdump_core.chat_store import ChatStore
+    from wxdump_core.db_access import ensure_plain
+    from wxdump_core.exporters import export_chat
+    from wxdump_core.voice import collect_voices, normalize_silk, SILK_MAGIC
+    store = ChatStore()
+    contacts = store.list_contacts()
+    target = next((c for c in contacts if c["msg_count"] > 1000), None)
+    if not target:
+        raise SkipTest("无足够消息的联系人")
+    messages = store.get_messages(target["wxid"])
+    ids = {m.server_id for m in messages if m.msg_type == 34 and m.server_id}
+    if not ids:
+        raise SkipTest("该联系人无语音消息")
+    media = ensure_plain(store.account.db_dir / "message" / "media_0.db")
+    voices = collect_voices(media, ids)
+    assert voices, "语音 BLOB 提取为空"
+    blob = next(iter(voices.values()))
+    assert normalize_silk(blob).startswith(SILK_MAGIC), "silk 规范化后无标准魔数"
+    out = Path("/tmp/wxdump-smoke-voice")
+    import shutil
+    shutil.rmtree(out, ignore_errors=True)
+    files = export_chat(messages, target["name"], out, ["md"], voice_map=voices,
+                        self_wxid=store.self_wxid(), peer_wxid=target["wxid"])
+    audio = list((out / "voice").glob("*.wav")) + list((out / "voice").glob("*.silk"))
+    assert audio, "未导出任何语音文件"
+    md = (out / f"{files[-1].name}").read_text(encoding="utf-8") if files[0].suffix != ".md" else files[0].read_text(encoding="utf-8")
+    assert "语音 ↓ voice/" in md, "md 中无语音引用"
+
+
 def t_cli():
     r = subprocess.run([sys.executable, str(ROOT / "wxdump.py"), "status"],
                        capture_output=True, text=True, timeout=300)
@@ -145,6 +176,7 @@ def main() -> int:
     check("CLI status", t_cli)
     check("ChatStore 联系人+消息", t_store)
     check("六格式导出", t_export_formats)
+    check("语音导出", t_voice)
     check("Web API", t_web_api)
     check("MCP 协议", t_mcp)
     print(f"\n结果: {len(PASS)} 通过 / {len(FAIL)} 失败 / {len(SKIP)} 跳过")

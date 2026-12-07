@@ -1,14 +1,17 @@
 """多格式导出：CSV / TXT / DOCX / SQLite .db / Markdown / JSONL（零第三方依赖）。
 
 DOCX 通过 zipfile + 手写最小 OOXML 结构生成，无需 python-docx。
+语音导出为可选增强：传入 voice_map 时，type=34 消息导出音频文件并在文本中引用。
 """
 from __future__ import annotations
 
 import csv
+import dataclasses
 import json
 import re
 import sqlite3
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 from .chat_store import ChatMessage
@@ -21,11 +24,28 @@ def safe_filename(name: str) -> str:
 
 
 def export_chat(messages: list[ChatMessage], contact_name: str, out_dir: Path,
-                formats: list[str]) -> list[Path]:
-    """把一个联系人的消息导出为指定格式，返回生成的文件列表。"""
+                formats: list[str], voice_map: dict[int, bytes] | None = None,
+                self_wxid: str | None = None, peer_wxid: str | None = None) -> list[Path]:
+    """把一个联系人的消息导出为指定格式，返回生成的文件列表。
+
+    voice_map: {server_id: 语音 silk BLOB}（来自 voice.collect_voices）。
+    提供时对语音消息导出音频文件（voice/ 子目录，有 pilk 出 .wav，否则 .silk），
+    文本渲染为 [语音 ↓ voice/xxx.wav (12")]。
+    self_wxid / peer_wxid: 提供时发送者显示美化（本人→"我"，单聊对方→联系人名，
+    群聊成员 wxid 原样保留）。
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     base = f"{safe_filename(contact_name)}-聊天记录"
-    files = []
+    files: list[Path] = []
+
+    if self_wxid:
+        messages = [_pretty_sender(m, self_wxid, peer_wxid, contact_name) for m in messages]
+
+
+    if voice_map:
+        messages, voice_files = _materialize_voices(messages, out_dir, voice_map)
+        files.extend(voice_files)
+
     for fmt in formats:
         fmt = fmt.lower().strip(".")
         if fmt == "csv":
@@ -43,6 +63,44 @@ def export_chat(messages: list[ChatMessage], contact_name: str, out_dir: Path,
         else:
             raise ValueError(f"不支持的格式: {fmt}（可选 {', '.join(FORMATS)}）")
     return files
+
+
+def _pretty_sender(m: ChatMessage, self_wxid: str, peer_wxid: str | None,
+                   contact_name: str) -> ChatMessage:
+    """发送者显示美化：本人→"我"，单聊对方→联系人名，群成员 wxid 原样保留。"""
+    if m.sender == self_wxid:
+        return dataclasses.replace(m, sender="我")
+    if peer_wxid and m.sender == peer_wxid:
+        return dataclasses.replace(m, sender=contact_name)
+    return m
+
+
+def _materialize_voices(messages: list[ChatMessage], out_dir: Path,
+                        voice_map: dict[int, bytes]) -> tuple[list[ChatMessage], list[Path]]:
+    """把语音 BLOB 落盘为音频文件，并返回文本替换后的消息副本列表。"""
+    from .voice import export_voice_file, voice_length_ms
+
+    out_files: list[Path] = []
+    replaced: list[ChatMessage] = []
+    voice_dir = out_dir / "voice"
+    voice_dir.mkdir(parents=True, exist_ok=True)
+    for m in messages:
+        if m.msg_type == 34 and m.server_id and m.server_id in voice_map:
+            stem = f"{datetime.fromtimestamp(m.timestamp).strftime('%Y%m%d_%H%M%S')}_{m.server_id}"
+            try:
+                path, _ext = export_voice_file(voice_map[m.server_id], voice_dir / stem)
+            except Exception:
+                replaced.append(m)
+                continue
+            out_files.append(path)
+            dur_s = voice_length_ms(m.content or "") / 1000
+            ref = f"[语音 ↓ voice/{path.name}]"
+            text = f"{ref} ({dur_s:.0f}\")" if dur_s >= 1 else ref
+            m2 = dataclasses.replace(m, text=text)
+            replaced.append(m2)
+        else:
+            replaced.append(m)
+    return replaced, out_files
 
 
 def pack_zip(files: list[Path], zip_path: Path) -> Path:

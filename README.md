@@ -26,6 +26,9 @@
 - **界面**：零依赖 Web UI（`./start.sh` 一条命令，浏览器操作：抓密钥向导 → 勾选联系人 → 勾格式 → 下载）
 - **MCP**：内置 MCP server，可在支持 MCP 的 AI 客户端中用自然语言调用
   （`wx_status` / `wx_list_contacts` / `wx_export_chats`）
+- **语音**：`--with-voice`（或界面勾选「包含语音」）导出真实音频 —— 从 `media_0.db` 提取
+  SILK BLOB 转 WAV（实测关联率 100%）；安装 `pip3 install --user --break-system-packages pilk`
+  得 `.wav`，未安装则导出规范化 `.silk`（多数播放器可播/经 ffmpeg 转换）
 - **解析**：zstd 压缩消息解压、引用回复、音乐/链接卡片、文件、动画表情、通话时长等常见消息类型
 
 ## 简单架构
@@ -72,6 +75,7 @@ python3 wxdump.py capture-key             # 首次：按提示在微信中退出
 python3 wxdump.py contacts                # 列出联系人及消息数
 python3 wxdump.py export --contacts "张三" --formats csv,txt,docx,db,md,jsonl --out ./exports
 python3 wxdump.py export --all --formats txt,md --zip
+python3 wxdump.py export --contacts "张三" --with-voice --out ./exports   # 含语音音频
 python3 wxdump.py ui --port 8765          # Web 界面
 python3 wxdump.py mcp                     # MCP server（stdio）
 ```
