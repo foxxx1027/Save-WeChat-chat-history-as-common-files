@@ -128,7 +128,9 @@ def t_voice():
     blob_n = conn.execute("SELECT COUNT(voice) FROM messages").fetchone()[0]
     assert blob_n == len(audio), f"db 内语音 BLOB {blob_n} != 文件 {len(audio)}"
     html = next(f for f in files if f.suffix == ".html").read_text(encoding="utf-8")
-    assert html.count("<audio controls") == blob_n, "html 内嵌播放器数不符"
+    # html 内嵌播放器仅在有 pilk（wav）时存在；-I 隔离模式降级为 .silk 时无 audio
+    wav_n = len(list((out / "voice").glob("*.wav")))
+    assert html.count("<audio controls") == wav_n, "html 内嵌播放器数与 wav 文件数不符"
 
 
 def t_cli():
