@@ -58,8 +58,8 @@ def _get_engine(model_size: str = "small"):
 
 
 def transcribe_file(wav_path: Path, model_size: str = "small") -> str:
-    """转写单个音频文件（带磁盘缓存）。返回空串表示无有效语音。"""
-    cache = CACHE_DIR / (wav_path.stem + ".txt")
+    """转写单个音频文件（带磁盘缓存，键含模型名避免换模型串缓存）。"""
+    cache = CACHE_DIR / f"{wav_path.stem}.{model_size}.txt"
     if cache.exists():
         return cache.read_text(encoding="utf-8")
     engine = _get_engine(model_size)
