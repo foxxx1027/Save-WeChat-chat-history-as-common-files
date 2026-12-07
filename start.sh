@@ -62,8 +62,18 @@ if ! pgrep -x wechat >/dev/null 2>&1 && ! pgrep -x weixin >/dev/null 2>&1 \
 fi
 ok "微信运行中"
 
-# 5) 启动
-PORT="${1:-8765}"
+# 5) 启动（端口被占则自动 +1 避让，最多试 10 个）
+REQ_PORT="${1:-8765}"
+PORT="$REQ_PORT"
+for ((i=0; i<10; i++)); do
+    python3 -c "import socket; socket.socket().bind(('127.0.0.1', $PORT))" 2>/dev/null && break
+    PORT=$((PORT+1))
+done
+if ! python3 -c "import socket; socket.socket().bind(('127.0.0.1', $PORT))" 2>/dev/null; then
+    bad "${REQ_PORT}~$((REQ_PORT+9)) 端口均被占用，请手动指定: ./start.sh 9000"
+    exit 1
+fi
+[ "$PORT" != "$REQ_PORT" ] && say "端口 ${REQ_PORT} 被占用，已自动切换到 ${PORT}"
 URL="http://127.0.0.1:${PORT}"
 cat <<TIP
 

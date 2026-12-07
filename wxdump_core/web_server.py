@@ -213,7 +213,19 @@ class Handler(BaseHTTPRequestHandler):
 def run(port: int = 8765, root: str | None = None) -> None:
     global _custom_root
     _custom_root = root
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    except OSError:
+        # 端口被占：若已是 wxdump 实例则直接复用提示，否则给出换端口指引
+        import urllib.request
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=3) as r:
+                if b"formats" in r.read():
+                    print(f"[*] wxdump 已在运行: http://127.0.0.1:{port}（浏览器直接打开即可）")
+                    return
+        except Exception:
+            pass
+        raise SystemExit(f"[!] 端口 {port} 被其他程序占用。换端口启动: ./start.sh 8766")
     print(f"[*] wxdump Web UI: http://127.0.0.1:{port}（Ctrl+C 停止）")
     try:
         server.serve_forever()
