@@ -28,7 +28,10 @@
   （`wx_status` / `wx_list_contacts` / `wx_export_chats`）
 - **语音**：`--with-voice`（或界面勾选「包含语音」）导出真实音频 —— 从 `media_0.db` 提取
   SILK BLOB 转 WAV（实测关联率 100%）；安装 `pip3 install --user --break-system-packages pilk`
-  得 `.wav`，未安装则导出规范化 `.silk`（多数播放器可播/经 ffmpeg 转换）
+  得 `.wav`，未安装则导出规范化 `.silk`（多数播放器可播/经 ffmpeg 转换）。
+  语音同时存三处：`voice/` 独立文件 + **SQLite `.db` 的 `voice` BLOB 列** +
+  **HTML 格式 base64 内嵌 `<audio>` 播放器**（自包含单文件，双击边看边听；
+  语音多的会话 HTML 会较大，建议此类用 `.db` 或 `md + voice/`）
 - **解析**：zstd 压缩消息解压、引用回复、音乐/链接卡片、文件、动画表情、通话时长等常见消息类型
 
 ## 简单架构
@@ -94,7 +97,7 @@ python3 wxdump.py mcp                     # MCP server（stdio）
 
 其他限制：
 - 微信 4.1+ 密钥函数仅在登录时被调用，因此**首次抓取密钥必须配合一次「退出账号 → 重新登录」**（工具会引导）
-- 导出为文本快照，不含图片/语音/视频的二进制内容（以占位符标注）
+- 除语音外导出为文本快照，不含图片/视频的二进制内容（以占位符标注）
 - 微信版本大更新可能改变挂点/库结构，需等待适配
 
 ## 免责声明

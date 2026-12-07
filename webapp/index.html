@@ -150,7 +150,7 @@ function updateSel(){$('selCount').textContent=selected.size}
 
 async function initFormats(){
   const s=await jget('/api/status');
-  const names={csv:'CSV',txt:'TXT',docx:'Word',db:'SQLite .db',md:'Markdown',jsonl:'JSONL'};
+  const names={csv:'CSV',txt:'TXT',docx:'Word',db:'SQLite .db（语音入库）',md:'Markdown',jsonl:'JSONL',html:'HTML（语音内嵌可播）'};
   $('formatRow').innerHTML=s.formats.map(f=>
     `<label class="fcheck"><input type="checkbox" value="${f}" ${['txt','md'].includes(f)?'checked':''}> ${names[f]||f}</label>`).join('');
 }

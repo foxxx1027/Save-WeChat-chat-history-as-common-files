@@ -117,12 +117,18 @@ def t_voice():
     out = Path("/tmp/wxdump-smoke-voice")
     import shutil
     shutil.rmtree(out, ignore_errors=True)
-    files = export_chat(messages, target["name"], out, ["md"], voice_map=voices,
+    files = export_chat(messages, target["name"], out, ["md", "db", "html"], voice_map=voices,
                         self_wxid=store.self_wxid(), peer_wxid=target["wxid"])
     audio = list((out / "voice").glob("*.wav")) + list((out / "voice").glob("*.silk"))
     assert audio, "未导出任何语音文件"
-    md = (out / f"{files[-1].name}").read_text(encoding="utf-8") if files[0].suffix != ".md" else files[0].read_text(encoding="utf-8")
+    md = next(f for f in files if f.suffix == ".md").read_text(encoding="utf-8")
     assert "语音 ↓ voice/" in md, "md 中无语音引用"
+    db = next(f for f in files if f.suffix == ".db")
+    conn = sqlite3.connect(db)
+    blob_n = conn.execute("SELECT COUNT(voice) FROM messages").fetchone()[0]
+    assert blob_n == len(audio), f"db 内语音 BLOB {blob_n} != 文件 {len(audio)}"
+    html = next(f for f in files if f.suffix == ".html").read_text(encoding="utf-8")
+    assert html.count("<audio controls") == blob_n, "html 内嵌播放器数不符"
 
 
 def t_cli():
