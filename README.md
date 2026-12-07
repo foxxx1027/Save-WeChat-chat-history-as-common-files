@@ -32,6 +32,12 @@
   语音同时存三处：`voice/` 独立文件 + **SQLite `.db` 的 `voice` BLOB 列** +
   **HTML 格式 base64 内嵌 `<audio>` 播放器**（自包含单文件，双击边看边听；
   语音多的会话 HTML 会较大，建议此类用 `.db` 或 `md + voice/`）
+- **语音转文字**：`--transcribe`（或界面勾选「语音转文字」）在每条语音下方附转写文本 ——
+  本地 faster-whisper（CPU，不上传音频）；安装：
+  `pip3 install --user --break-system-packages faster-whisper 'av<19'`；
+  模型默认 small（`--asr-model tiny/base/small/medium/large-v3`，中文口音建议 small 起）；
+  首次运行自动下载模型（国内建议 `export HF_ENDPOINT=https://hf-mirror.com`）；
+  转写结果缓存于 `~/.wxdump/transcripts/`，重复导出不重复计算
 - **解析**：zstd 压缩消息解压、引用回复、音乐/链接卡片、文件、动画表情、通话时长等常见消息类型
 
 ## 简单架构

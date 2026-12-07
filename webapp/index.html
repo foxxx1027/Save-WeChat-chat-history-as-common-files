@@ -68,6 +68,7 @@
     <div class="row" style="margin-top:12px">
       <button id="btnExport" onclick="startExport()">导出所选（<span id="selCount">0</span>）</button>
       <label class="fcheck"><input type="checkbox" id="voiceCheck"> 包含语音（导出音频文件）</label>
+      <label class="fcheck"><input type="checkbox" id="asrCheck"> 语音转文字（本地 AI，首次较慢）</label>
       <label class="fcheck"><input type="checkbox" id="zipCheck"> 打包为 zip</label>
       <span id="exportState"></span>
     </div>
@@ -160,7 +161,7 @@ async function startExport(){
   const formats=[...document.querySelectorAll('#formatRow input:checked')].map(i=>i.value);
   if(!formats.length){alert('请选择导出格式');return}
   $('btnExport').disabled=true;$('exportState').innerHTML='<span class="spin"></span>';
-  const r=await jpost('/api/export',{contacts:[...selected],formats,zip:$('zipCheck').checked,with_voice:$('voiceCheck').checked});
+  const r=await jpost('/api/export',{contacts:[...selected],formats,zip:$('zipCheck').checked,with_voice:$('voiceCheck').checked,transcribe:$('asrCheck').checked});
   if(r.error){$('exportState').innerHTML='<span class="err">'+esc(r.error)+'</span>';$('btnExport').disabled=false;return}
   expTimer=setInterval(async()=>{
     const s=await jget('/api/export/result');

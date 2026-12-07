@@ -133,6 +133,41 @@ def t_voice():
     assert html.count("<audio controls") == wav_n, "html 内嵌播放器数与 wav 文件数不符"
 
 
+def t_transcribe():
+    need_keys()
+    from wxdump_core.transcribe import has_engine
+    if not has_engine():
+        raise SkipTest("未安装 faster-whisper")
+    from wxdump_core.chat_store import ChatStore
+    from wxdump_core.db_access import ensure_plain
+    from wxdump_core.exporters import export_chat
+    from wxdump_core.voice import collect_voices
+    store = ChatStore()
+    contacts = store.list_contacts()
+    target = next((c for c in contacts if c["msg_count"] > 1000), None)
+    if not target:
+        raise SkipTest("无足够消息的联系人")
+    messages = store.get_messages(target["wxid"])
+    ids = {m.server_id for m in messages if m.msg_type == 34 and m.server_id}
+    if not ids:
+        raise SkipTest("无语音消息")
+    media = ensure_plain(store.account.db_dir / "message" / "media_0.db")
+    voices = collect_voices(media, ids)
+    out = Path("/tmp/wxdump-smoke-asr")
+    import shutil
+    shutil.rmtree(out, ignore_errors=True)
+    files = export_chat(messages, target["name"], out, ["db"], voice_map=voices,
+                        self_wxid=store.self_wxid(), peer_wxid=target["wxid"],
+                        transcribe=True, asr_model="base",
+                        progress=lambda i, n: None)
+    db = next(f for f in files if f.suffix == ".db")
+    conn = sqlite3.connect(db)
+    n_asr = conn.execute(
+        "SELECT COUNT(*) FROM messages WHERE transcript IS NOT NULL AND transcript != ''"
+    ).fetchone()[0]
+    assert n_asr > 0, "无任何转写结果"
+
+
 def t_cli():
     r = subprocess.run([sys.executable, str(ROOT / "wxdump.py"), "status"],
                        capture_output=True, text=True, timeout=300)
@@ -185,6 +220,7 @@ def main() -> int:
     check("ChatStore 联系人+消息", t_store)
     check("六格式导出", t_export_formats)
     check("语音导出", t_voice)
+    check("语音转文字", t_transcribe)
     check("Web API", t_web_api)
     check("MCP 协议", t_mcp)
     print(f"\n结果: {len(PASS)} 通过 / {len(FAIL)} 失败 / {len(SKIP)} 跳过")

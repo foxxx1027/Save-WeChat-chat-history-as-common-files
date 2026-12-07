@@ -143,6 +143,9 @@ def cmd_export(args) -> int:
 
     formats = [f.strip() for f in args.formats.split(",")]
     out_dir = Path(args.out).expanduser()
+    if getattr(args, "transcribe", False) and not args.with_voice:
+        print("[*] --transcribe 已自动启用语音导出")
+        args.with_voice = True
     print(f"[*] 导出 {len(targets)} 个联系人 → {out_dir}（格式: {', '.join(formats)}）")
 
     files = []
@@ -160,7 +163,9 @@ def cmd_export(args) -> int:
                 print(f"      语音: 定位 {len(voice_map)}/{len(ids)} 条", flush=True)
         files += export_chat(messages, c["name"], out_dir / c["wxid"], formats,
                              voice_map=voice_map, self_wxid=store.self_wxid(),
-                             peer_wxid=c["wxid"])
+                             peer_wxid=c["wxid"], transcribe=args.transcribe,
+                             asr_model=args.asr_model,
+                             progress=lambda i, n: print(f"      转写: {i}/{n}", flush=True))
 
     if args.zip and len(files) > 1:
         zip_path = pack_zip(files, out_dir / f"wxdump-export-{len(files)}files.zip")
@@ -193,6 +198,11 @@ def main() -> int:
     p_exp.add_argument("--out", default="./wxdump-exports", help="输出目录")
     p_exp.add_argument("--with-voice", action="store_true", dest="with_voice",
                        help="导出语音消息为音频文件（voice/ 子目录；装 pilk 得 .wav，否则 .silk）")
+    p_exp.add_argument("--transcribe", action="store_true",
+                       help="语音转文字附在语音下方（本地 faster-whisper，自动启用 --with-voice；结果有缓存）")
+    p_exp.add_argument("--asr-model", default="small", dest="asr_model",
+                       choices=["tiny", "base", "small", "medium", "large-v3"],
+                       help="转写模型（默认 small；tiny/base 快但错字多，中文口音建议 small 起）")
     p_exp.add_argument("--zip", action="store_true", help="多文件时打包 zip")
 
     p_ui = sub.add_parser("ui", help="启动 Web 界面")

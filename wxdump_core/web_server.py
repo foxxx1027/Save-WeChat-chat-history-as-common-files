@@ -60,7 +60,7 @@ def _start_capture() -> None:
 
 
 def _run_export(wxids: list[str] | str, formats: list[str], make_zip: bool,
-                with_voice: bool = False) -> None:
+                with_voice: bool = False, transcribe: bool = False) -> None:
     state = _state["export"]
     state.update(running=True, error=None, done=False, files=[], current=0, progress="")
     try:
@@ -88,7 +88,9 @@ def _run_export(wxids: list[str] | str, formats: list[str], make_zip: bool,
                     voice_map = collect_voices(media, ids)
             files += export_chat(messages, c["name"], EXPORT_ROOT / c["wxid"], formats,
                                  voice_map=voice_map, self_wxid=store.self_wxid(),
-                                 peer_wxid=c["wxid"])
+                                 peer_wxid=c["wxid"], transcribe=transcribe,
+                                 progress=lambda i, n: state.update(
+                                     progress=f"转写 {i}/{n}（{c['name']}）"))
         if make_zip and len(files) > 1:
             state["progress"] = "打包 zip..."
             files = [pack_zip(files, EXPORT_ROOT / f"wxdump-{len(files)}files.zip")]
@@ -158,10 +160,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": False, "error": "已有导出任务进行中"})
                 wxids = body.get("contacts", "all")
                 formats = [f for f in body.get("formats", ["txt"]) if f in FORMATS]
+                transcribe = bool(body.get("transcribe"))
+                if transcribe:
+                    from .transcribe import has_engine
+                    if not has_engine():
+                        return self._json({"ok": False, "error":
+                                           "语音转文字未安装 faster-whisper（pip3 install --user "
+                                           "--break-system-packages faster-whisper 'av<19'）"})
                 threading.Thread(
                     target=_run_export,
                     args=(wxids, formats or ["txt"], bool(body.get("zip")),
-                          bool(body.get("with_voice"))),
+                          bool(body.get("with_voice")) or transcribe, transcribe),
                     daemon=True,
                 ).start()
                 return self._json({"ok": True})
