@@ -121,6 +121,11 @@ def find_runtime_base(pid: int, binary_path: Path) -> int:
     binary_name = binary_path.name
     maps = Path(f"/proc/{pid}/maps").read_text(encoding="utf-8")
     lines = [ln.split() for ln in maps.splitlines() if len(ln.split()) >= 6]
+    # PIE load base = mapping of file offset 0 (first PT_LOAD has vaddr 0).
+    # The exec segment's start is only correct when .text sits in the first PT_LOAD.
+    for parts in lines:
+        if parts[5].endswith("/" + binary_name) and int(parts[2], 16) == 0:
+            return int(parts[0].split("-")[0], 16)
     for parts in lines:
         if parts[5].endswith("/" + binary_name) and "x" in parts[1]:
             return int(parts[0].split("-")[0], 16)
